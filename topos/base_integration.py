@@ -15,6 +15,7 @@ import json
 import math
 import os
 import re
+import shutil
 import sys
 import time
 import urllib.parse
@@ -95,6 +96,34 @@ def _verified_torq_sidecar(path: str | Path) -> dict[str, Any]:
             "execution": "Separate reviewed BASE module adapter; TORQ namespaces are not imported into TOPOS"}
 
 
+_SIBLING_COMMANDS = {"CoChem-TORQ": ("cochem-torq", "torq")}
+
+
+def _sibling_cli(project: str) -> dict[str, Any] | None:
+    """Locate a sibling module's console script in its own isolated environment.
+
+    BASE installs each module into a separate virtual environment and exposes
+    its console scripts through ``COCHEM_ARTIFACT_DIR/bin`` and PATH, so the
+    distribution is legitimately absent from TOPOS's interpreter. The command is
+    resolved but never executed here and does not establish a TORQ consumer.
+    """
+    searches = []
+    if os.environ.get("COCHEM_ARTIFACT_DIR"):
+        searches.append(("artifact-bin", str(Path(os.environ["COCHEM_ARTIFACT_DIR"]).expanduser() / "bin")))
+    # An explicit search path keeps Windows from also searching the working directory.
+    searches.append(("path", os.environ.get("PATH", os.defpath)))
+    for command in _SIBLING_COMMANDS[project]:
+        for resolution, search in searches:
+            found = shutil.which(command, path=search)
+            if found and Path(found).is_file():
+                return {"available": True, "kind": "cli-executable", "installed": True,
+                        "resolution": resolution, "command": command,
+                        "executable": str(Path(found).absolute()), "resolved_path": str(Path(found).resolve()),
+                        "distribution_in_current_environment": False, "consumer_ready": False,
+                        "execution": "Separate module environment console script; not imported or executed by TOPOS"}
+    return None
+
+
 def _source_root(variable: str, project: str, package: str) -> Path | None:
     value = os.environ.get(variable)
     if not value:
@@ -165,7 +194,15 @@ def inspect_ecosystem(*, require_torq: bool = True) -> EcosystemStatus:
                 distribution = None
             spec = importlib.util.find_spec(package)
             if spec is None or (project == "CoChem-TORQ" and distribution is None):
-                raise BaseIntegrationError(f"{project} is not installed; provision the mandatory CoChem package")
+                cli = _sibling_cli(project) if project in _SIBLING_COMMANDS else None
+                if cli is None:
+                    commands = " or ".join(_SIBLING_COMMANDS.get(project, ()))
+                    raise BaseIntegrationError(
+                        f"{project} is not installed; provision the mandatory CoChem package"
+                        + (f" (no distribution here and no {commands} executable on PATH or "
+                           "COCHEM_ARTIFACT_DIR/bin)" if commands else ""))
+                components[project] = cli
+                continue
             components[project] = {
                 "available": True, "kind": "installed" if distribution else "importable-source",
                 "version": distribution.version if distribution else None,
