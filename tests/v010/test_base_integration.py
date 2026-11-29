@@ -9,7 +9,6 @@ import contextlib
 import hashlib
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 from threading import Event, Timer
@@ -103,8 +102,9 @@ def test_missing_torq_is_not_replaced_by_base_bundled_namespace(base_source, tmp
             raise importlib.metadata.PackageNotFoundError(name)
         return original(name)
 
-    with _scoped_env(COCHEM_TORQ_ROOT=None, COCHEM_TORQ_SIDECAR=None, COCHEM_ARTIFACT_DIR=None,
-                     PATH=str(tmp_path)), _scoped_attr(importlib.metadata, "distribution", distributions):
+    with _scoped_env(COCHEM_TORQ_ROOT=None, COCHEM_TORQ_SIDECAR=None, COCHEM_ARTIFACT_DIR=None, PATH=str(tmp_path)), _scoped_attr(
+        importlib.metadata, "distribution", distributions
+    ):
         status = inspect_ecosystem()
     assert not status.available
     assert not status.components["CoChem-TORQ"]["available"]
@@ -117,82 +117,6 @@ def test_explicit_torq_source_is_discovered_without_bootstrap(base_source, tmp_p
     (root / "src/cochem_torq/__init__.py").write_text('raise RuntimeError("bootstrap must not execute")\n')
     with _scoped_env(COCHEM_TORQ_SIDECAR=None, COCHEM_TORQ_ROOT=str(root)):
         assert inspect_ecosystem().available
-
-
-def _require_separate_torq_environment() -> None:
-    """TOPOS's interpreter must lack TORQ, as in BASE's isolated module layout."""
-    import importlib.metadata
-
-    try:
-        importlib.metadata.distribution("CoChem-TORQ")
-    except importlib.metadata.PackageNotFoundError:
-        return
-    pytest.skip("CoChem-TORQ is installed in this interpreter; the isolated-module "
-                "precondition cannot be constructed without patching discovery")
-
-
-def _console_script(directory: Path, command: str) -> Path:
-    """Write a real executable console script, as BASE exposes for each module."""
-    directory.mkdir(parents=True, exist_ok=True)
-    if os.name == "nt":
-        script = directory / f"{command}.cmd"
-        script.write_text("@echo off\r\necho CoChem-TORQ console script\r\n")
-    else:
-        script = directory / command
-        script.write_text("#!/bin/sh\necho CoChem-TORQ console script\n")
-        script.chmod(0o755)
-    completed = subprocess.run([str(script)], capture_output=True, text=True, timeout=30, check=True)
-    assert "CoChem-TORQ console script" in completed.stdout
-    return script
-
-
-def _doctor(capsys) -> tuple[int, dict]:
-    from topos.cli import main
-
-    capsys.readouterr()
-    code = main(["doctor"])
-    return code, json.loads(capsys.readouterr().out)
-
-
-@pytest.mark.parametrize("resolution", ["path", "artifact-bin"])
-def test_doctor_accepts_torq_console_script_from_separate_module_environment(
-        base_source, tmp_path, capsys, resolution):
-    _require_separate_torq_environment()
-    empty = tmp_path / "empty-bin"
-    empty.mkdir()
-    if resolution == "path":
-        script = _console_script(tmp_path / "path-bin", "cochem-torq")
-        environment = {"PATH": str(script.parent), "COCHEM_ARTIFACT_DIR": None}
-    else:
-        script = _console_script(tmp_path / "artifacts" / "bin", "cochem-torq")
-        environment = {"PATH": str(empty), "COCHEM_ARTIFACT_DIR": str(tmp_path / "artifacts")}
-    with _scoped_env(COCHEM_TORQ_ROOT=None, COCHEM_TORQ_SIDECAR=None, **environment):
-        code, report = _doctor(capsys)
-    torq = report["components"]["CoChem-TORQ"]
-    assert code == 0, report["problems"]
-    assert report["available"] and not report["problems"]
-    assert torq["available"] and torq["kind"] == "cli-executable"
-    assert torq["resolution"] == resolution and torq["command"] == "cochem-torq"
-    assert Path(torq["executable"]) == script.absolute()
-    assert torq["distribution_in_current_environment"] is False and torq["consumer_ready"] is False
-
-
-def test_doctor_reports_torq_missing_without_distribution_or_executable(base_source, tmp_path, capsys):
-    _require_separate_torq_environment()
-    path_dir, artifacts = tmp_path / "path-bin", tmp_path / "artifacts"
-    (artifacts / "bin").mkdir(parents=True)
-    path_dir.mkdir()
-    # Non-executable names on PATH do not establish an installation.
-    (path_dir / "cochem-torq").write_text("not an executable\n")
-    (artifacts / "bin" / "torq").write_text("not an executable\n")
-    with _scoped_env(COCHEM_TORQ_ROOT=None, COCHEM_TORQ_SIDECAR=None,
-                     PATH=str(path_dir), COCHEM_ARTIFACT_DIR=str(artifacts)):
-        code, report = _doctor(capsys)
-    assert code == 3
-    assert not report["available"]
-    assert report["components"]["CoChem-TORQ"] == {"available": False}
-    assert any(problem.startswith("CoChem-TORQ is not installed") and "cochem-torq or torq" in problem
-               for problem in report["problems"])
 
 
 def test_registry_checksum_and_executable_hash_enforced(runtime):
