@@ -557,12 +557,45 @@ def test_exit_409_orca_gpu_keyword_ban_guard() -> None:
     )
 
     assert EXIT_409_GPU_BANNED_KEYWORD == "EXIT_409_GPU_BANNED_KEYWORD"
-    assert {"NUMFREQ", "CCSD(T)", "MP2"}.issubset(ORCA_GPU_BANNED_KEYWORDS)
+    assert {
+        "WB97X-V",
+        "WB97M-V",
+        "CAM-B3LYP",
+        "R2SCAN-3C",
+        "B97-3C",
+        "HF-3C",
+        "PBEH-3C",
+        "RIJCOSX",
+        "NUMFREQ",
+        "CCSD(T)",
+        "CCSD(T)-F12",
+        "DLPNO-CCSD(T)",
+        "DLPNO-CCSD(T1)",
+        "NEB-TS",
+    }.issubset(ORCA_GPU_BANNED_KEYWORDS)
 
-    # Reject banned ORCA GPU keywords in ORCA GPU mode
-    for bad_kw in ("NumFreq", "CCSD(T)", "MP2", "RI-MP2", "CCSD(T)-F12/RI", "DLPNO-CCSD(T1)", "NEB-TS"):
+    # Reject canonical banned ORCA GPU keywords in ORCA 7.0.0 GPU mode
+    for bad_kw in (
+        "wB97X-V",
+        "wB97M-V",
+        "CAM-B3LYP",
+        "r2SCAN-3c",
+        "B97-3c",
+        "HF-3c",
+        "PBEh-3c",
+        "RIJCOSX",
+        "NumFreq",
+        "CCSD(T)",
+        "CCSD(T)-F12",
+        "CCSD(T)-F12/RI",
+        "DLPNO-CCSD(T)",
+        "DLPNO-CCSD(T1)",
+        "MP2",
+        "RI-MP2",
+        "NEB-TS",
+    ):
         with pytest.raises(ValueError, match=r"EXIT 409.*EXIT_409_GPU_BANNED_KEYWORD"):
-            validate_orca_gpu_keywords(["wB97X-D4", "def2-TZVPP", bad_kw], use_gpu=True)
+            validate_orca_gpu_keywords([bad_kw, "def2-TZVPP"], use_gpu=True, engine="ORCA 7.0.0")
 
     # Deck renderers reject ORCA GPU mode when banned keywords are present
     with pytest.raises(ValueError, match="EXIT 409"):
@@ -572,27 +605,35 @@ def test_exit_409_orca_gpu_keyword_ban_guard() -> None:
     with pytest.raises(ValueError, match="EXIT 409"):
         render_orca_tier4b_dlpno_deck(n_basis=750, xyz_file="min00.xyz", use_gpu=True)
 
-    # Allow valid ORCA GPU DFT/RI-JK keywords
-    allowed_gpu = validate_orca_gpu_keywords(
-        ["r2SCAN-3c", "RI-JK", "def2/JK", "TightSCF", "SP"],
+    # Allow valid ORCA 7.0.0 GPU revDSD-PBEP86-D4/2021 + RI-JK and PBE0 + RI-JK
+    allowed_gpu_revdsd = validate_orca_gpu_keywords(
+        ["revDSD-PBEP86-D4/2021", "RI-JK", "def2/JK", "VeryTightSCF", "SP"],
         use_gpu=True,
+        engine="ORCA 7.0.0",
     )
-    assert allowed_gpu == ["r2SCAN-3c", "RI-JK", "def2/JK", "TightSCF", "SP"]
+    assert allowed_gpu_revdsd == ["revDSD-PBEP86-D4/2021", "RI-JK", "def2/JK", "VeryTightSCF", "SP"]
+    allowed_gpu_pbe0 = validate_orca_gpu_keywords(
+        ["PBE0", "RI-JK", "def2/JK", "TightSCF", "SP"],
+        use_gpu=True,
+        engine="ORCA 7.0.0",
+    )
+    assert allowed_gpu_pbe0 == ["PBE0", "RI-JK", "def2/JK", "TightSCF", "SP"]
 
-    # Allow valid CPU ORCA 7.0.0 runs with NumFreq, CCSD(T), MP2
+    # Allow valid CPU ORCA 7.0.0 runs with r2SCAN-3c, wB97X-V, NumFreq, CCSD(T), MP2
     allowed_cpu = validate_orca_gpu_keywords(
-        ["CCSD(T)", "MP2", "NumFreq"],
+        ["r2SCAN-3c", "wB97X-V", "CCSD(T)", "MP2", "NumFreq"],
         use_gpu=False,
+        engine="ORCA 7.0.0",
     )
-    assert allowed_cpu == ["CCSD(T)", "MP2", "NumFreq"]
+    assert allowed_cpu == ["r2SCAN-3c", "wB97X-V", "CCSD(T)", "MP2", "NumFreq"]
 
-    # Allow Tier-2 GPU4PySCF runs unaffected
+    # Allow Tier-2 GPU4PySCF runs with wB97X-V unaffected
     allowed_gpu4pyscf = validate_orca_gpu_keywords(
-        ["wB97X-V", "def2-TZVPP", "NumFreq"],
+        ["wB97X-V", "def2-TZVPP"],
         use_gpu=True,
         engine="GPU4PySCF",
     )
-    assert allowed_gpu4pyscf == ["wB97X-V", "def2-TZVPP", "NumFreq"]
+    assert allowed_gpu4pyscf == ["wB97X-V", "def2-TZVPP"]
     t2_spec = build_gpu4pyscf_wb97xv_spec(molecule_id="h2o_dimer", gpu_model="A100")
     assert t2_spec["engine"] == "GPU4PySCF"
     assert t2_spec["gpu_policy"]["fp64_only"] is True

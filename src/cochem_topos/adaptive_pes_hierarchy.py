@@ -54,6 +54,14 @@ ALLOWED_TIER2_GPUS: frozenset[str] = frozenset({"A100", "L4", "H100", "RTX_3090"
 EXIT_409_GPU_BANNED_KEYWORD: str = "EXIT_409_GPU_BANNED_KEYWORD"
 ORCA_GPU_BANNED_KEYWORDS: frozenset[str] = frozenset(
     {
+        "WB97X-V",
+        "WB97M-V",
+        "CAM-B3LYP",
+        "R2SCAN-3C",
+        "B97-3C",
+        "HF-3C",
+        "PBEH-3C",
+        "RIJCOSX",
         "NUMFREQ",
         "CCSD(T)",
         "CCSD(T)-F12",

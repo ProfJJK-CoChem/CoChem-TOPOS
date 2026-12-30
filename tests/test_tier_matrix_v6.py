@@ -39,7 +39,9 @@ def test_tier_matrix_v6_json_loads_with_pure_lf_and_v6_invariants() -> None:
     assert mat["dlpno_exit_408_policy"]["ban_dlpno_on_vdw_dimers"] is True
     assert mat["orca_gpu_exit_409_policy"]["exit_code"] == 409
     assert mat["orca_gpu_exit_409_policy"]["code_name"] == "EXIT_409_GPU_BANNED_KEYWORD"
-    assert {"NumFreq", "CCSD(T)", "MP2"}.issubset(set(mat["orca_gpu_exit_409_policy"]["banned_keywords"]))
+    assert {"wB97X-V", "wB97M-V", "r2SCAN-3c", "RIJCOSX", "NumFreq", "CCSD(T)"}.issubset(
+        set(mat["orca_gpu_exit_409_policy"]["banned_keywords"])
+    )
 
     # Verify all 4 tiers match Pipeline 6.0.0 specifications
     t1 = mat["tiers"][TIER_1_ID]
