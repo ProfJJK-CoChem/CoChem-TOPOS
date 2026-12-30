@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+
 import numpy as np
 import pytest
 
@@ -34,7 +35,6 @@ from cochem_topos.adaptive_pes_hierarchy import (
     validate_mlff_name,
     validate_tier_config,
 )
-
 
 # ---------------------------------------------------------------------------
 # 1. Canonical 4-Tier Registry & Validators
