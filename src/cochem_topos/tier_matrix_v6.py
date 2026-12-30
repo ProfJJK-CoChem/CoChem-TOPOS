@@ -70,6 +70,15 @@ def validate_tier_matrix_v6(matrix: Mapping[str, Any]) -> dict[str, Any]:
     if int(dlpno.get("canonical_max_basis_functions", 0)) != TIER4_CANONICAL_BF_THRESHOLD:
         raise ValueError(f"canonical_max_basis_functions must equal {TIER4_CANONICAL_BF_THRESHOLD}.")
 
+    gpu_ban = matrix.get("orca_gpu_exit_409_policy")
+    if gpu_ban is not None:
+        if not isinstance(gpu_ban, Mapping):
+            raise ValueError("orca_gpu_exit_409_policy must be a mapping when provided.")
+        if int(gpu_ban.get("exit_code", 0)) != 409 or gpu_ban.get("code_name") != "EXIT_409_GPU_BANNED_KEYWORD":
+            raise ValueError(
+                "orca_gpu_exit_409_policy must lock exit_code=409 and code_name='EXIT_409_GPU_BANNED_KEYWORD'."
+            )
+
     tiers = matrix.get("tiers")
     if not isinstance(tiers, Mapping):
         raise ValueError("Missing tiers mapping in tier_matrix_v6.")

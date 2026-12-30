@@ -13,6 +13,22 @@
     "tier4b_method": "DLPNO-CCSD(T1)/VeryTightPNO/CPS(7/8)",
     "rationale": "EXIT 408 DLPNOExclusionFirewall bans DLPNO approximations on small VdW dimers (<=600 bf); use canonical CCSD(T)-F12/RI or CCSD(T)/CBS(aTZ,aQZ)."
   },
+  "orca_gpu_exit_409_policy": {
+    "exit_code": 409,
+    "code_name": "EXIT_409_GPU_BANNED_KEYWORD",
+    "banned_keywords": [
+      "NumFreq",
+      "CCSD(T)",
+      "CCSD(T)-F12/RI",
+      "DLPNO-CCSD(T1)",
+      "MP2",
+      "RI-MP2",
+      "NEB-TS"
+    ],
+    "applies_to_engine": "ORCA 7.0.0",
+    "applies_when_use_gpu": true,
+    "rationale": "EXIT 409 (EXIT_409_GPU_BANNED_KEYWORD) fail-closed guard rejects unsupported ORCA GPU keywords (NumFreq, CCSD(T), MP2, etc.) when targeting ORCA 7.0.0 GPU mode without affecting CPU ORCA 7.0.0 or Tier-2 GPU4PySCF runs."
+  },
   "tiers": {
     "TIER_1_MLFF": {
       "rank": 1,

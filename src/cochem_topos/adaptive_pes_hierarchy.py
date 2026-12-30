@@ -6,7 +6,7 @@ Implements:
 - Iterative periodic delta-refiner (AdaptivePESConverger) targeting < 0.05 kcal/mol convergence.
 - Helgaker two-point CBS(aTZ, aQZ) extrapolation (X=3, 4) and barrier-sensitivity triggering.
 - Real ORCA 7.0.0 (revDSD-PBEP86-D4/2021, canonical CCSD(T)-F12/CBS <=600 bf, DLPNO-CCSD(T1) >600 bf) and GPU4PySCF (wB97X-V) job generators.
-- Pipeline 6.0.0 invariants: COCHEM_GCP_COMPUTE_FROZEN=1, MATRIX_VERSION_ID="2026.12.21-v6.0.0-plus-invariant", ORCA 7.0.0 PZ81 parity note, EXIT 408 DLPNO ban on VdW dimers.
+- Pipeline 6.0.0 invariants: COCHEM_GCP_COMPUTE_FROZEN=1, MATRIX_VERSION_ID="2026.12.21-v6.0.0-plus-invariant", ORCA 7.0.0 PZ81 parity note, EXIT 408 DLPNO ban on VdW dimers, EXIT 409 ORCA GPU keyword ban guard.
 - Strict PENDING / NaN preservation for uncomputed tiers (zero fabricated energies).
 """
 
@@ -50,6 +50,23 @@ UNIVERSAL_MLFF_MODELS: frozenset[str] = frozenset({"MACE-OMol25", "OrbMol-v2"})
 
 BANNED_TIER2_GPUS: frozenset[str] = frozenset({"T4", "NVIDIA T4", "Tesla T4"})
 ALLOWED_TIER2_GPUS: frozenset[str] = frozenset({"A100", "L4", "H100", "RTX_3090", "RTX 3090"})
+
+EXIT_409_GPU_BANNED_KEYWORD: str = "EXIT_409_GPU_BANNED_KEYWORD"
+ORCA_GPU_BANNED_KEYWORDS: frozenset[str] = frozenset(
+    {
+        "NUMFREQ",
+        "CCSD(T)",
+        "CCSD(T)-F12",
+        "CCSD(T)-F12/RI",
+        "DLPNO-CCSD(T)",
+        "DLPNO-CCSD(T1)",
+        "MP2",
+        "RI-MP2",
+        "DLPNO-MP2",
+        "OO-RI-MP2",
+        "NEB-TS",
+    }
+)
 
 TIER1_FP64_FMAX_EV_PER_A: float = 0.002
 TIER4_CANONICAL_BF_THRESHOLD: int = 600
@@ -996,6 +1013,52 @@ def _format_xyz_block(
     return "\n".join(lines)
 
 
+def validate_orca_gpu_keywords(
+    keywords: Sequence[str],
+    *,
+    use_gpu: bool = True,
+    engine: str = ORCA_ENGINE_LABEL,
+) -> list[str]:
+    """Deterministic fail-closed EXIT 409 guard for unsupported ORCA 7.0.0 GPU keywords.
+
+    Rejects unsupported ORCA GPU keywords (e.g. NumFreq, CCSD(T), MP2, NEB-TS)
+    when ``use_gpu=True`` and targeting ORCA, raising ValueError with
+    ``EXIT 409`` / ``EXIT_409_GPU_BANNED_KEYWORD``.
+    Valid CPU ORCA 7.0.0 runs (``use_gpu=False``) and non-ORCA engines
+    (such as Tier-2 ``GPU4PySCF``) are unaffected.
+    """
+    tokens: list[str] = []
+    for kw in keywords:
+        if not isinstance(kw, str):
+            continue
+        for tok in kw.split():
+            stripped = tok.strip()
+            if stripped:
+                tokens.append(stripped)
+
+    if not use_gpu or "ORCA" not in engine.upper():
+        return tokens
+
+    banned_found: list[str] = []
+    for tok in tokens:
+        upper = tok.upper()
+        if (
+            upper in ORCA_GPU_BANNED_KEYWORDS
+            or "CCSD(T)" in upper
+            or upper == "MP2"
+            or upper.endswith("-MP2")
+        ):
+            banned_found.append(tok)
+
+    if banned_found:
+        raise ValueError(
+            f"EXIT 409 ({EXIT_409_GPU_BANNED_KEYWORD}): unsupported ORCA GPU keyword(s) "
+            f"{banned_found!r} when targeting ORCA 7.0.0 GPU mode; run on CPU (use_gpu=False) "
+            "or use supported ORCA GPU DFT/RI-JK keywords."
+        )
+    return tokens
+
+
 def render_orca_revdsd_deck(
     *,
     job_type: Literal["opt_freq", "neb_ts"] = "opt_freq",
@@ -1009,6 +1072,7 @@ def render_orca_revdsd_deck(
     neb_ts_guess_xyz_file: str | None = None,
     neb_nimages: int = 8,
     counterpoise_5leg: bool = True,
+    use_gpu: bool = False,
     extra_keywords: Sequence[str] = (),
 ) -> str:
     """Render an ORCA 7.0.0 Tier 3 revDSD-PBEP86-D4/2021 jun-cc-pV(T+d)Z input deck (OWN-319 T-C03).
@@ -1063,6 +1127,8 @@ def render_orca_revdsd_deck(
     else:
         keywords.extend(["NEB-TS", "FrozenCore", "NoUseSym", "Mass2016", "NumFreq"])
     keywords.extend(sanitized_extra)
+    if use_gpu:
+        validate_orca_gpu_keywords(keywords, use_gpu=True, engine=ORCA_ENGINE_LABEL)
 
     lines = [
         "# CoChem-TOPOS Tier 3 (ORCA 7.0.0, OWN-319 Stage 06/07): revDSD-PBEP86-D4/2021 / jun-cc-pV(T+d)Z",
@@ -1119,6 +1185,7 @@ def render_orca_tier4a_canonical_deck(
     maxcore_mb: int = 7000,
     xyz_coords: Sequence[tuple[str, float, float, float]] | None = None,
     xyz_file: str | None = None,
+    use_gpu: bool = False,
     extra_keywords: Sequence[str] = (),
 ) -> dict[str, str]:
     """Render ORCA 7.0.0 Tier 4A canonical CCSD(T)/CBS(aTZ,aQZ) or CCSD(T)-F12/RI decks (<= 600 bf).
@@ -1163,6 +1230,8 @@ def render_orca_tier4a_canonical_deck(
             "Mass2016",
             *sanitized_extra,
         ]
+        if use_gpu:
+            validate_orca_gpu_keywords(keywords, use_gpu=True, engine=ORCA_ENGINE_LABEL)
         lines = [
             "# CoChem-TOPOS Tier 4A (ORCA 7.0.0, <=600 bf): Canonical CCSD(T)-F12/RI",
             f"# ORCA 7.0.0 PZ81 parity note: {ORCA_7_PZ81_PARITY_NOTE}",
@@ -1195,6 +1264,8 @@ def render_orca_tier4a_canonical_deck(
             "Mass2016",
             *sanitized_extra,
         ]
+        if use_gpu:
+            validate_orca_gpu_keywords(keywords, use_gpu=True, engine=ORCA_ENGINE_LABEL)
         lines = [
             f"# CoChem-TOPOS Tier 4A (ORCA 7.0.0, <=600 bf): Canonical CCSD(T) {basis}",
             f"# ORCA 7.0.0 PZ81 parity note: {ORCA_7_PZ81_PARITY_NOTE}",
@@ -1222,6 +1293,7 @@ def render_orca_tier4b_dlpno_deck(
     maxcore_mb: int = 7000,
     xyz_coords: Sequence[tuple[str, float, float, float]] | None = None,
     xyz_file: str | None = None,
+    use_gpu: bool = False,
     extra_keywords: Sequence[str] = (),
 ) -> dict[str, str]:
     """Render ORCA 7.0.0 Tier 4B DLPNO-CCSD(T1)/VeryTightPNO/CPS(7/8) decks (> 600 bf clusters only).
@@ -1258,6 +1330,8 @@ def render_orca_tier4b_dlpno_deck(
                 "Mass2016",
             ]
             keywords.extend(kw.strip() for kw in extra_keywords if kw.strip())
+            if use_gpu:
+                validate_orca_gpu_keywords(keywords, use_gpu=True, engine=ORCA_ENGINE_LABEL)
             lines = [
                 f"# CoChem-TOPOS Tier 4B (ORCA 7.0.0, >600 bf): DLPNO-CCSD(T1)/VeryTightPNO CPS(7/8) {basis} ({p_label})",
                 f"# ORCA 7.0.0 PZ81 parity note: {ORCA_7_PZ81_PARITY_NOTE}",

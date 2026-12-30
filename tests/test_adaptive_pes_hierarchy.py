@@ -545,3 +545,54 @@ def test_tc04_tier4a_canonical_vs_tier4b_dlpno_600bf_split() -> None:
         render_orca_tier4b_dlpno_deck(n_basis=450, xyz_file="min00.xyz")
     with pytest.raises(ValueError, match="EXIT 408"):
         render_orca_tier4a_canonical_deck(n_basis=350, xyz_file="min00.xyz", extra_keywords=("DLPNO-CCSD(T1)",))
+
+
+def test_exit_409_orca_gpu_keyword_ban_guard() -> None:
+    from cochem_topos.adaptive_pes_hierarchy import (
+        EXIT_409_GPU_BANNED_KEYWORD,
+        ORCA_GPU_BANNED_KEYWORDS,
+        render_orca_tier4a_canonical_deck,
+        render_orca_tier4b_dlpno_deck,
+        validate_orca_gpu_keywords,
+    )
+
+    assert EXIT_409_GPU_BANNED_KEYWORD == "EXIT_409_GPU_BANNED_KEYWORD"
+    assert {"NUMFREQ", "CCSD(T)", "MP2"}.issubset(ORCA_GPU_BANNED_KEYWORDS)
+
+    # Reject banned ORCA GPU keywords in ORCA GPU mode
+    for bad_kw in ("NumFreq", "CCSD(T)", "MP2", "RI-MP2", "CCSD(T)-F12/RI", "DLPNO-CCSD(T1)", "NEB-TS"):
+        with pytest.raises(ValueError, match=r"EXIT 409.*EXIT_409_GPU_BANNED_KEYWORD"):
+            validate_orca_gpu_keywords(["wB97X-D4", "def2-TZVPP", bad_kw], use_gpu=True)
+
+    # Deck renderers reject ORCA GPU mode when banned keywords are present
+    with pytest.raises(ValueError, match="EXIT 409"):
+        render_orca_revdsd_deck(job_type="opt_freq", xyz_file="min00.xyz", use_gpu=True)
+    with pytest.raises(ValueError, match="EXIT 409"):
+        render_orca_tier4a_canonical_deck(mode="cbs_atz_aqz", n_basis=350, xyz_file="min00.xyz", use_gpu=True)
+    with pytest.raises(ValueError, match="EXIT 409"):
+        render_orca_tier4b_dlpno_deck(n_basis=750, xyz_file="min00.xyz", use_gpu=True)
+
+    # Allow valid ORCA GPU DFT/RI-JK keywords
+    allowed_gpu = validate_orca_gpu_keywords(
+        ["r2SCAN-3c", "RI-JK", "def2/JK", "TightSCF", "SP"],
+        use_gpu=True,
+    )
+    assert allowed_gpu == ["r2SCAN-3c", "RI-JK", "def2/JK", "TightSCF", "SP"]
+
+    # Allow valid CPU ORCA 7.0.0 runs with NumFreq, CCSD(T), MP2
+    allowed_cpu = validate_orca_gpu_keywords(
+        ["CCSD(T)", "MP2", "NumFreq"],
+        use_gpu=False,
+    )
+    assert allowed_cpu == ["CCSD(T)", "MP2", "NumFreq"]
+
+    # Allow Tier-2 GPU4PySCF runs unaffected
+    allowed_gpu4pyscf = validate_orca_gpu_keywords(
+        ["wB97X-V", "def2-TZVPP", "NumFreq"],
+        use_gpu=True,
+        engine="GPU4PySCF",
+    )
+    assert allowed_gpu4pyscf == ["wB97X-V", "def2-TZVPP", "NumFreq"]
+    t2_spec = build_gpu4pyscf_wb97xv_spec(molecule_id="h2o_dimer", gpu_model="A100")
+    assert t2_spec["engine"] == "GPU4PySCF"
+    assert t2_spec["gpu_policy"]["fp64_only"] is True
