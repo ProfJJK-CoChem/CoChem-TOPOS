@@ -1,0 +1,194 @@
+{
+  "schema": "cochem-topos-tier-matrix-v6/1",
+  "matrix_version_id": "2026.12.21-v6.0.0-plus-invariant",
+  "cochem_gcp_compute_frozen": 1,
+  "orca_version": "7.0.0",
+  "orca_engine_label": "ORCA 7.0.0",
+  "orca_pz81_parity_note": "ORCA 7.0.0 switched default LDA correlation from VWN5 to PZ81; never mix ORCA 6.1.1 and ORCA 7.0.0 energies on the same PES.",
+  "dlpno_exit_408_policy": {
+    "exit_code": 408,
+    "canonical_max_basis_functions": 600,
+    "ban_dlpno_on_vdw_dimers": true,
+    "tier4b_threshold_bf": 601,
+    "tier4b_method": "DLPNO-CCSD(T1)/VeryTightPNO/CPS(7/8)",
+    "rationale": "EXIT 408 DLPNOExclusionFirewall bans DLPNO approximations on small VdW dimers (<=600 bf); use canonical CCSD(T)-F12/RI or CCSD(T)/CBS(aTZ,aQZ)."
+  },
+  "orca_gpu_exit_409_policy": {
+    "exit_code": 409,
+    "code_name": "EXIT_409_GPU_BANNED_KEYWORD",
+    "banned_keywords": [
+      "wB97X-V",
+      "wB97M-V",
+      "CAM-B3LYP",
+      "r2SCAN-3c",
+      "B97-3c",
+      "HF-3c",
+      "PBEh-3c",
+      "RIJCOSX",
+      "NumFreq",
+      "CCSD(T)",
+      "CCSD(T)-F12",
+      "CCSD(T)-F12/RI",
+      "DLPNO-CCSD(T)",
+      "DLPNO-CCSD(T1)",
+      "MP2",
+      "RI-MP2",
+      "NEB-TS"
+    ],
+    "applies_to_engine": "ORCA 7.0.0",
+    "applies_when_use_gpu": true,
+    "rationale": "EXIT 409 (EXIT_409_GPU_BANNED_KEYWORD) fail-closed guard rejects unsupported ORCA GPU keywords (NumFreq, CCSD(T), MP2, etc.) when targeting ORCA 7.0.0 GPU mode without affecting CPU ORCA 7.0.0 or Tier-2 GPU4PySCF runs."
+  },
+  "tiers": {
+    "TIER_1_MLFF": {
+      "rank": 1,
+      "engine": "mlff_ase",
+      "primary_models": [
+        "MACE-OMol25",
+        "MACE-OFF-24M",
+        "OrbMol-v2"
+      ],
+      "approved_models": [
+        "MACE-OMol25",
+        "MACE-OFF-24M",
+        "OrbMol-v2",
+        "MACE-OFF-23L",
+        "AIMNet2",
+        "AIMNet2-2025"
+      ],
+      "basis": "N/A",
+      "dtype": "float64",
+      "fmax_ev_per_a": 0.002,
+      "valley_step_deg": 0.1,
+      "pathways": [
+        "PW-04",
+        "PW-06"
+      ],
+      "notes": "Dense Tier 1 MLFF baseline prioritizing MACE-OMol25, MACE-OFF-24M, and OrbMol-v2 in float64."
+    },
+    "TIER_2_DFT": {
+      "rank": 2,
+      "engine": "GPU4PySCF",
+      "method": "wB97X-V",
+      "nlc": "VV10",
+      "basis_neutral": "def2-TZVPP",
+      "basis_anion": "def2-TZVPPD",
+      "auxbasis": "def2-universal-jkfit",
+      "grids": [
+        99,
+        590
+      ],
+      "nlcgrids": [
+        75,
+        302
+      ],
+      "conv_tol": 1e-11,
+      "hess_auxbasis_response": 2,
+      "fp64_only": true,
+      "valley_step_deg": 1.0,
+      "grid_2d_step_deg": 5.0,
+      "rare_gas_fallback_method": "r2SCAN+rVV10",
+      "pathways": [
+        "PW-04",
+        "PW-06"
+      ],
+      "notes": "Range-separated hybrid wB97X-V on GPU4PySCF (IEEE-754 FP64, EXIT_405 precision guard; rare-gas complexes bypass to r2SCAN+rVV10 or Tier 3/4)."
+    },
+    "TIER_3_DH_DFT": {
+      "rank": 3,
+      "engine": "ORCA 7.0.0",
+      "method": "revDSD-PBEP86-D4/2021",
+      "basis": "jun-cc-pV(T+d)Z",
+      "cp5_basis": "aug-cc-pVTZ",
+      "auxc_basis": "aug-cc-pVTZ/C",
+      "counterpoise_protocol": "5-leg-CP",
+      "cp5_legs": [
+        "AB",
+        "A",
+        "B",
+        "A_ghB",
+        "ghA_B"
+      ],
+      "frozen_core": true,
+      "pz81_parity_locked": true,
+      "pw04_gpu_ri_mode": "RI-JK",
+      "pw06_cpu_ri_mode": "RIJCOSX",
+      "pathways": [
+        "PW-04",
+        "PW-06"
+      ],
+      "notes": "ORCA 7.0.0 revDSD-PBEP86-D4/2021 with 5-leg counterpoise and mandatory PZ81 parity."
+    },
+    "TIER_4_CCSD_T": {
+      "rank": 4,
+      "engine": "ORCA 7.0.0",
+      "method": "CCSD(T)-F12/RI",
+      "canonical_cbs_method": "CCSD(T)/CBS(aTZ,aQZ)",
+      "f12_basis": "cc-pVTZ-F12",
+      "f12_cabs_basis": "cc-pVTZ-F12-CABS",
+      "cbs_bases": [
+        "aug-cc-pV(T+d)Z",
+        "aug-cc-pV(Q+d)Z"
+      ],
+      "canonical_max_bf": 600,
+      "dlpno_exit_408_enforced": true,
+      "frozen_core": true,
+      "use_gpu": false,
+      "t1_threshold": 0.02,
+      "d1_threshold": 0.05,
+      "pathways": [
+        "PW-06"
+      ],
+      "notes": "Canonical CCSD(T)-F12/RI or CCSD(T)/CBS(aTZ,aQZ) strictly CPU-only on PW-06 for <=600 bf; DLPNO permanently banned on VdW dimers (EXIT 408)."
+    }
+  },
+  "active_learning_6d_export": {
+    "supported_grid_dims": [
+      4,
+      5,
+      6
+    ],
+    "envelope_schema": "cochem.job-envelope-v6/1",
+    "envelope_version": "6.0.0",
+    "requires_owner_approval": true,
+    "auto_launch_colab": false,
+    "pathways": {
+      "PW-04": {
+        "name": "Colab GPU Persistent 8-Slot Pool",
+        "slots": [
+          "w51",
+          "w52",
+          "w53",
+          "w54",
+          "w55",
+          "w56",
+          "w57",
+          "w58"
+        ],
+        "allowed_tiers": [
+          "TIER_1_MLFF",
+          "TIER_2_DFT",
+          "TIER_3_DH_DFT"
+        ],
+        "auto_launch_colab": false,
+        "requires_owner_approval": true,
+        "cu_watchdog_limit": 12,
+        "inter_job_kernel_restart": true,
+        "staging_template": "staging/{slot_id}/runs/{run_id}/"
+      },
+      "PW-06": {
+        "name": "AETHERDESK Workstation (host-guard leased)",
+        "allowed_tiers": [
+          "TIER_1_MLFF",
+          "TIER_2_DFT",
+          "TIER_3_DH_DFT",
+          "TIER_4_CCSD_T"
+        ],
+        "requires_host_guard_lease": true,
+        "requires_owner_approval": true,
+        "auto_launch_colab": false,
+        "staging_template": "staging/{slot_id}/runs/{run_id}/"
+      }
+    }
+  }
+}

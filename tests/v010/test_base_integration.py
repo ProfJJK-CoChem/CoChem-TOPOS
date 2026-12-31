@@ -92,7 +92,7 @@ def runtime(base_source, tmp_path):
     return BaseRuntime(path, require_torq=False)
 
 
-def test_missing_torq_is_not_replaced_by_base_bundled_namespace(base_source):
+def test_missing_torq_is_not_replaced_by_base_bundled_namespace(base_source, tmp_path):
     import importlib.metadata
 
     original = importlib.metadata.distribution
@@ -102,7 +102,7 @@ def test_missing_torq_is_not_replaced_by_base_bundled_namespace(base_source):
             raise importlib.metadata.PackageNotFoundError(name)
         return original(name)
 
-    with _scoped_env(COCHEM_TORQ_ROOT=None, COCHEM_TORQ_SIDECAR=None), _scoped_attr(
+    with _scoped_env(COCHEM_TORQ_ROOT=None, COCHEM_TORQ_SIDECAR=None, COCHEM_ARTIFACT_DIR=None, PATH=str(tmp_path)), _scoped_attr(
         importlib.metadata, "distribution", distributions
     ):
         status = inspect_ecosystem()
